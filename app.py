@@ -27,6 +27,7 @@ DATA_FILES = {
     "ona": "onas.geojson",
     "protected": "areas-protegidas.geojson",
     "districts": "distritos.geojson.gz",
+    "cantons": "cantones.geojson.gz",
 }
 
 STYLE_FILES = (

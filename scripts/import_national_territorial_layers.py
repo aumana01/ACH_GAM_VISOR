@@ -16,13 +16,13 @@ import json
 import re
 import struct
 import unicodedata
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-from shapely import make_valid
-from shapely.geometry import shape
+from shapely import make_valid, union_all
+from shapely.geometry import mapping, shape
 from shapely.strtree import STRtree
 
 
@@ -31,6 +31,7 @@ DATA_DIR = ROOT / "map" / "data"
 DEFAULT_SYSTEMS = DATA_DIR / "sistemas.geojson.gz"
 DEFAULT_THIESSEN = DATA_DIR / "cobertura-thiessen-asadas.geojson.gz"
 DEFAULT_DISTRICTS = DATA_DIR / "distritos.geojson.gz"
+DEFAULT_CANTONS = DATA_DIR / "cantones.geojson.gz"
 DEFAULT_METADATA = DATA_DIR / "metadata.json"
 PLACEHOLDER_NAMES = {"", "AAAAA", "N/D", "NO INDICADO"}
 
@@ -325,6 +326,30 @@ def district_index(districts: dict[str, Any]):
     return geometries, STRtree(geometries)
 
 
+def canton_boundary_collection(districts: dict[str, Any]) -> dict[str, Any]:
+    """Disuelve distritos por cantón y genera contornos cartográficos ligeros."""
+    grouped = defaultdict(list)
+    for feature in districts["features"]:
+        properties = feature["properties"]
+        grouped[(properties["provincia"], properties["canton"])].append(
+            safe_geometry(feature["geometry"])
+        )
+    features = []
+    for (province, canton), geometries in sorted(grouped.items()):
+        # Aproximación submétrica para evitar duplicar el peso del SHP distrital.
+        boundary = union_all(geometries).boundary.simplify(
+            0.00001, preserve_topology=True
+        )
+        if boundary.is_empty or boundary.geom_type not in {"LineString", "MultiLineString"}:
+            raise ValueError(f"Contorno cantonal inválido: {province}, {canton}")
+        features.append({
+            "type": "Feature",
+            "geometry": mapping(boundary),
+            "properties": {"provincia": province, "canton": canton},
+        })
+    return {"type": "FeatureCollection", "features": features}
+
+
 def matching_district_indices(geometry, geometries, tree: STRtree) -> list[int]:
     matches = []
     for candidate in tree.query(geometry):
@@ -466,10 +491,12 @@ def main() -> None:
         help="Salida opcional; por defecto actualiza el mismo archivo de entrada.",
     )
     parser.add_argument("--districts-output", type=Path, default=DEFAULT_DISTRICTS)
+    parser.add_argument("--cantons-output", type=Path, default=DEFAULT_CANTONS)
     parser.add_argument("--metadata", type=Path, default=DEFAULT_METADATA)
     args = parser.parse_args()
 
     districts = district_collection(args.districts_shapefile.resolve())
+    cantons = canton_boundary_collection(districts)
     district_geometries, district_tree = district_index(districts)
     systems = annotate_polygon_collection(
         read_collection(args.systems.resolve()),
@@ -485,6 +512,7 @@ def main() -> None:
     )
 
     write_collection(args.districts_output.resolve(), districts)
+    write_collection(args.cantons_output.resolve(), cantons)
     write_collection(args.systems.resolve(), systems)
     thiessen_output = (args.thiessen_output or args.thiessen).resolve()
     write_collection(thiessen_output, thiessen)
@@ -495,6 +523,7 @@ def main() -> None:
             {
                 "status": "ok",
                 "districts": len(districts["features"]),
+                "cantons": len(cantons["features"]),
                 "systemsWithTerritory": sum(
                     bool(f["properties"]["territorios"])
                     for f in systems["features"]

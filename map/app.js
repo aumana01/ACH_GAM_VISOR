@@ -72,6 +72,7 @@
     ona: "data/onas.geojson",
     protected: "data/areas-protegidas.geojson",
     districts: "data/distritos.geojson.gz",
+    cantons: "data/cantones.geojson.gz",
   };
 
   const DEFAULT_BOUNDS = L.latLngBounds([8.4, -85.9], [11.3, -82.7]);
@@ -86,7 +87,9 @@
   let asadasData = null;
   let thiessenData = null;
   let districtsData = null;
+  let cantonsData = null;
   let systemsLayer = null;
+  let administrativeHighlight = null;
   let selectedRegion = "Todas";
   let selectedSystem = "Todos";
   let selectedCategory = "Todas";
@@ -112,6 +115,7 @@
     provinceFilter: document.getElementById("provinceFilter"),
     cantonFilter: document.getElementById("cantonFilter"),
     districtFilter: document.getElementById("districtFilter"),
+    administrativeContext: document.getElementById("administrativeContext"),
     clearFilters: document.getElementById("clearFilters"),
     visibleCount: document.getElementById("visibleCount"),
     coordinateForm: document.getElementById("coordinateSearchForm"),
@@ -153,6 +157,9 @@
   map.createPane("criteria").style.zIndex = 690;
   map.createPane("systems").style.zIndex = 430;
   map.createPane("operatorPoints").style.zIndex = 470;
+  const administrativePane = map.createPane("administrativeSelection");
+  administrativePane.style.zIndex = 615;
+  administrativePane.style.pointerEvents = "none";
   map.createPane("drawings").style.zIndex = 650;
   map.createPane("coordinatePins").style.zIndex = 695;
 
@@ -161,6 +168,7 @@
   // la interacción a las geometrías realmente visibles.
   const operatorPointsRenderer = L.svg({ pane: "operatorPoints" });
   const criteriaRenderer = L.svg({ pane: "criteria" });
+  const administrativeRenderer = L.canvas({ pane: "administrativeSelection" });
 
   const baseMaps = {
     "Calles · OpenStreetMap": L.tileLayer(
@@ -519,6 +527,14 @@
     });
   }
 
+  function selectedCantonFeatures() {
+    if (!territoryFilterActive()) return cantonsData.features;
+    return cantonsData.features.filter((feature) => (
+      feature.properties.provincia === selectedProvince
+      && (selectedCanton === "Todos" || feature.properties.canton === selectedCanton)
+    ));
+  }
+
   function extendBoundsFromCoordinates(bounds, coordinates) {
     if (!Array.isArray(coordinates)) return;
     if (
@@ -783,22 +799,67 @@
       "restrictions",
     );
 
-    layerFactories.districts = () => polygonLayer(
+    layerFactories.districts = () => L.layerGroup([
+      polygonLayer(
+        { type: "FeatureCollection", features: selectedDistrictFeatures() },
+        {
+          color: "#345a78",
+          weight: 2,
+          dashArray: "5 3",
+          fillColor: "#ffffff",
+          fillOpacity: 0,
+        },
+        (p) => simplePopup(p.distrito, "Distrito de Costa Rica", [
+          ["Provincia", p.provincia],
+          ["Cantón", p.canton],
+          ["Distrito", p.distrito],
+        ]),
+        "reference",
+      ),
+      polygonLayer(
+        { type: "FeatureCollection", features: selectedCantonFeatures() },
+        { color: "#124975", weight: 3.4, opacity: 0.96 },
+        (p) => simplePopup(p.canton, "Cantón de Costa Rica", [["Provincia", p.provincia]]),
+        "reference",
+      ),
+    ]);
+  }
+
+  function updateAdministrativeReference() {
+    if (administrativeHighlight) map.removeLayer(administrativeHighlight);
+    elements.administrativeContext.hidden = !territoryFilterActive();
+    if (!territoryFilterActive()) return;
+
+    const canton = selectedCanton === "Todos" ? "Todos los cantones" : `Cantón ${selectedCanton}`;
+    const district = selectedDistrict === "Todos"
+      ? "Todos los distritos"
+      : `Distrito ${territoryLookup.get(selectedDistrict)?.distrito || selectedDistrict}`;
+    elements.administrativeContext.textContent = `Provincia ${selectedProvince} · ${canton} · ${district}`;
+
+    const cantonOutlines = L.geoJSON(
+      { type: "FeatureCollection", features: selectedCantonFeatures() },
+      {
+        pane: "administrativeSelection",
+        renderer: administrativeRenderer,
+        interactive: false,
+        style: { color: "#075b9e", weight: selectedCanton === "Todos" ? 3.1 : 4.2, opacity: 0.98 },
+      },
+    );
+    const districtOutlines = L.geoJSON(
       { type: "FeatureCollection", features: selectedDistrictFeatures() },
       {
-        color: "#66798a",
-        weight: 1,
-        dashArray: "4 4",
-        fillColor: "#ffffff",
-        fillOpacity: 0,
+        pane: "administrativeSelection",
+        renderer: administrativeRenderer,
+        interactive: false,
+        style: {
+          color: selectedDistrict === "Todos" ? "#126f8d" : "#b64521",
+          weight: selectedDistrict === "Todos" ? 2.5 : 4.5,
+          dashArray: selectedDistrict === "Todos" ? "5 3" : null,
+          fillOpacity: 0,
+        },
       },
-      (p) => simplePopup(p.distrito, "Distrito de Costa Rica", [
-        ["Provincia", p.provincia],
-        ["Cantón", p.canton],
-        ["Distrito", p.distrito],
-      ]),
-      "reference",
     );
+    administrativeHighlight = L.layerGroup([cantonOutlines, districtOutlines]).addTo(map);
   }
 
   function rebuildTerritorialLayer(layerName) {
@@ -815,6 +876,7 @@
 
   function refreshTerritorialLayers() {
     ["asadas", "thiessen", "districts"].forEach(rebuildTerritorialLayer);
+    updateAdministrativeReference();
     if (layerStore.criteria && map.hasLayer(layerStore.criteria)) {
       layerStore.criteria.bringToFront();
     } else {
@@ -952,9 +1014,11 @@
     const administrativeBounds = selectedAdministrativeBounds();
     const systemBounds = systemsLayer.getBounds();
     const dataBounds = selectedDataBounds(systemBounds);
-    const bounds = selectedDistrict !== "Todos"
+    const bounds = territoryFilterActive()
       ? administrativeBounds
-      : dataBounds.isValid() ? dataBounds : administrativeBounds;
+      : selectedSystem !== "Todos" && systemBounds.isValid()
+        ? systemBounds
+        : dataBounds.isValid() ? dataBounds : administrativeBounds;
     if (fit && bounds.isValid()) {
       map.fitBounds(bounds, {
         padding: [32, 32],
@@ -1513,7 +1577,7 @@
 
   async function initialize() {
     try {
-      const [metadata, systems, municipal, thiessen, criteria, ona, protectedAreas, districts] = await Promise.all([
+      const [metadata, systems, municipal, thiessen, criteria, ona, protectedAreas, districts, cantons] = await Promise.all([
         loadJson("metadata", DATA_FILES.metadata),
         loadJson("systems", DATA_FILES.systems),
         loadJson("municipal", DATA_FILES.municipal),
@@ -1522,6 +1586,7 @@
         loadJson("ona", DATA_FILES.ona),
         loadJson("protected", DATA_FILES.protected),
         loadJson("districts", DATA_FILES.districts),
+        loadJson("cantons", DATA_FILES.cantons),
       ]);
 
       systemsData = systems;
@@ -1529,6 +1594,7 @@
       const esph = liveWfs.esph?.data || { type: "FeatureCollection", features: [] };
       thiessenData = thiessen;
       districtsData = districts;
+      cantonsData = cantons;
       indexDistricts();
       buildSystemsLayer();
       buildOptionalLayers({

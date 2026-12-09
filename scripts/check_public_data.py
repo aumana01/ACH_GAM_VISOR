@@ -54,6 +54,7 @@ SCHEMAS = {
         "canton",
         "distrito",
     },
+    "cantones.geojson.gz": {"provincia", "canton"},
 }
 
 FORBIDDEN_KEY = re.compile(
@@ -191,6 +192,20 @@ for feature in district_features:
 if len({f["properties"]["provincia"] for f in district_features}) != 7:
     FAILURES.append("distritos.geojson.gz: la cobertura debe contener 7 provincias.")
 
+canton_features = collections.get("cantones.geojson.gz", {}).get("features", [])
+district_cantons = {
+    (feature["properties"]["provincia"], feature["properties"]["canton"])
+    for feature in district_features
+}
+published_cantons = [
+    (feature["properties"].get("provincia"), feature["properties"].get("canton"))
+    for feature in canton_features
+]
+if len(published_cantons) != len(set(published_cantons)) or set(published_cantons) != district_cantons:
+    FAILURES.append("cantones.geojson.gz: los cantones no coinciden con los distritos.")
+if any(feature["geometry"]["type"] not in {"LineString", "MultiLineString"} for feature in canton_features):
+    FAILURES.append("cantones.geojson.gz: se esperan contornos lineales.")
+
 for feature in systems:
     properties = feature.get("properties") or {}
     territories = properties.get("territorios")
@@ -243,6 +258,7 @@ required_app_tokens = (
     "from wfs_layers import load_layers",
     "window.ACH_GAM_WFS",
     '"districts": "distritos.geojson.gz"',
+    '"cantons": "cantones.geojson.gz"',
     "window.ACH_GAM_DATA_GZIP",
     'height: 100dvh',
     'overflow: hidden !important',
@@ -291,6 +307,8 @@ required_map_tokens = (
     "districtFilter",
     "matchesSelectedTerritory",
     "refreshTerritorialLayers",
+    "selectedCantonFeatures",
+    "administrativeContext",
     "decompressGzipJson",
     "layerFactories.municipal",
     "layerFactories.ona",
