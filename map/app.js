@@ -163,6 +163,20 @@
   map.createPane("drawings").style.zIndex = 650;
   map.createPane("coordinatePins").style.zIndex = 695;
 
+  // Superficie DOM sobre todos los panes de Leaflet, debajo de sus controles.
+  // Solo recibe eventos durante la selección WGS84; no cambia las capas.
+  const coordinatePickSurface = L.DomUtil.create("div", "coordinate-pick-surface", map.getContainer());
+  coordinatePickSurface.setAttribute("aria-hidden", "true");
+  Object.assign(coordinatePickSurface.style, {
+    position: "absolute",
+    inset: "0",
+    zIndex: "750",
+    display: "none",
+    pointerEvents: "auto",
+    background: "transparent",
+    cursor: "crosshair",
+  });
+
   // Un canvas Leaflet cubre todo el mapa e intercepta los clics de los
   // polígonos inferiores aun después de apagar la capa de puntos. SVG limita
   // la interacción a las geometrías realmente visibles.
@@ -1275,7 +1289,9 @@
   function startCoordinateMode() {
     finishMeasurement();
     map.pm?.disableDraw();
+    map.closePopup();
     pinMode = true;
+    coordinatePickSurface.style.display = "block";
     elements.pinTool.classList.add("active");
     map.getContainer().classList.add("coordinate-pick-mode");
     showMessage("Haga clic en el mapa para colocar un pin WGS84.");
@@ -1283,6 +1299,7 @@
 
   function stopCoordinateMode() {
     pinMode = false;
+    coordinatePickSurface.style.display = "none";
     elements.pinTool.classList.remove("active");
     map.getContainer().classList.remove("coordinate-pick-mode");
   }
@@ -1507,16 +1524,18 @@
     elements.openSidebar.addEventListener("click", () => elements.sidebar.classList.add("open"));
     elements.closeSidebar.addEventListener("click", () => elements.sidebar.classList.remove("open"));
 
-    // Capturar antes de los polígonos y puntos de Leaflet: sus pop-ups pueden
-    // consumir el clic y evitar que llegue al evento click del mapa.
-    map.getContainer().addEventListener("click", (event) => {
-      if (!pinMode || event.target.closest(".leaflet-control, .leaflet-popup, .leaflet-tooltip")) return;
-      const latlng = map.mouseEventToLatLng(event);
+    // El clic se recibe directamente en la superficie de selección, sin
+    // depender de la propagación de eventos desde SVG, canvas o marcadores.
+    coordinatePickSurface.addEventListener("click", (event) => {
+      if (!pinMode) return;
       event.preventDefault();
       event.stopPropagation();
+      // Desplazar el mapa no debe colocar un pin.
+      if (map.dragging?.moved?.() || map.boxZoom?.moved?.()) return;
+      const latlng = map.mouseEventToLatLng(event);
       stopCoordinateMode();
       placeCoordinatePin(latlng);
-    }, true);
+    });
 
     map.on("click", (event) => {
       if (measuring) {

@@ -47,8 +47,8 @@ SCRIPT_FILES = (
 BRAND_LOGO = MAP_DIR / "assets" / "logo-aya-65.jpg"
 
 # Parche de interacción que se ejecuta inmediatamente después de Leaflet y antes
-# de app.js. Mantiene una referencia al mapa para poder limpiar objetos temporales
-# y hace que las coberturas sean transparentes al clic mientras se coloca un pin.
+# de app.js. Mantiene una referencia al mapa para poder limpiar objetos temporales.
+# La captura WGS84 se gestiona directamente en app.js.
 MAP_INTERACTION_FIX = r"""
 (() => {
   "use strict";
@@ -72,38 +72,6 @@ MAP_INTERACTION_FIX = r"""
     const coordinateLatitude = document.getElementById("coordinateLatitude");
     const coordinateLongitude = document.getElementById("coordinateLongitude");
     const mapMessage = document.getElementById("mapMessage");
-
-    const clickThroughPanes = [
-      "restrictions",
-      "reference",
-      "estimatedCoverage",
-      "operators",
-      "criteria",
-      "systems",
-      "operatorPoints",
-      "drawings",
-    ];
-    const previousPointerEvents = new Map();
-
-    function setCoordinateClickThrough(enabled) {
-      clickThroughPanes.forEach((paneName) => {
-        const pane = map.getPane(paneName);
-        if (!pane) return;
-        if (enabled) {
-          if (!previousPointerEvents.has(paneName)) {
-            previousPointerEvents.set(paneName, pane.style.pointerEvents || "");
-          }
-          pane.style.pointerEvents = "none";
-        } else if (previousPointerEvents.has(paneName)) {
-          pane.style.pointerEvents = previousPointerEvents.get(paneName);
-          previousPointerEvents.delete(paneName);
-        }
-      });
-    }
-
-    function syncCoordinateClickThrough() {
-      setCoordinateClickThrough(Boolean(pinTool?.classList.contains("active")));
-    }
 
     function disableGeomanModes() {
       map.pm?.disableDraw?.();
@@ -134,28 +102,7 @@ MAP_INTERACTION_FIX = r"""
       });
     }
 
-    pinTool?.addEventListener("click", () => {
-      window.setTimeout(syncCoordinateClickThrough, 0);
-    });
-
-    measureTool?.addEventListener("click", () => {
-      window.setTimeout(() => setCoordinateClickThrough(false), 0);
-    });
-
-    map.on("click", () => {
-      window.setTimeout(syncCoordinateClickThrough, 0);
-    });
-    map.on("pm:drawstart", () => setCoordinateClickThrough(false));
-
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        window.setTimeout(() => setCoordinateClickThrough(false), 0);
-      }
-    });
-
     clearLayers?.addEventListener("click", () => {
-      setCoordinateClickThrough(false);
-
       if (pinTool?.classList.contains("active")) pinTool.click();
       if (measureTool?.classList.contains("active") || !measurementPanel?.hidden) {
         clearMeasurement?.click();
