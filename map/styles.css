@@ -641,6 +641,12 @@ button {
   background: #dbe7ef;
 }
 
+#map.coordinate-pick-mode,
+#map.coordinate-pick-mode .leaflet-interactive,
+#map.coordinate-pick-mode .leaflet-marker-icon {
+  cursor: crosshair !important;
+}
+
 .administrative-context {
   position: absolute;
   z-index: 890;

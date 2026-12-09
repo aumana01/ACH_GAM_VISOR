@@ -1277,14 +1277,14 @@
     map.pm?.disableDraw();
     pinMode = true;
     elements.pinTool.classList.add("active");
-    map.getContainer().style.cursor = "crosshair";
+    map.getContainer().classList.add("coordinate-pick-mode");
     showMessage("Haga clic en el mapa para colocar un pin WGS84.");
   }
 
   function stopCoordinateMode() {
     pinMode = false;
     elements.pinTool.classList.remove("active");
-    if (!measuring) map.getContainer().style.cursor = "";
+    map.getContainer().classList.remove("coordinate-pick-mode");
   }
 
   async function parseKmlOrKmz(file) {
@@ -1507,12 +1507,18 @@
     elements.openSidebar.addEventListener("click", () => elements.sidebar.classList.add("open"));
     elements.closeSidebar.addEventListener("click", () => elements.sidebar.classList.remove("open"));
 
+    // Capturar antes de los polígonos y puntos de Leaflet: sus pop-ups pueden
+    // consumir el clic y evitar que llegue al evento click del mapa.
+    map.getContainer().addEventListener("click", (event) => {
+      if (!pinMode || event.target.closest(".leaflet-control, .leaflet-popup, .leaflet-tooltip")) return;
+      const latlng = map.mouseEventToLatLng(event);
+      event.preventDefault();
+      event.stopPropagation();
+      stopCoordinateMode();
+      placeCoordinatePin(latlng);
+    }, true);
+
     map.on("click", (event) => {
-      if (pinMode) {
-        placeCoordinatePin(event.latlng);
-        stopCoordinateMode();
-        return;
-      }
       if (measuring) {
         measurementPoints.push(event.latlng);
         redrawMeasurement();
