@@ -103,7 +103,7 @@ La atribución SNIT aparece en el selector de capas y en cada ventana emergente.
 La conexión se realiza en el servidor porque el WFS de ESPH no anuncia CORS.
 Los puntos ASADA se relacionan espacialmente con los distritos nacionales para
 mantener el filtro provincia, cantón y distrito. La capa Thiessen sigue siendo
-una cobertura **estimada** independiente de los entes operadores oficiales.
+una cobertura **estimada** independiente de los entes operadores del WFS.
 
 Si un WFS falla, el visor carga las demás capas y muestra el error en el
 selector correspondiente. El WFS AyA ha respondido HTTP 499 a solicitudes

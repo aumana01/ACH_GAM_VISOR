@@ -303,7 +303,7 @@ for token in required_map_tokens:
 
 for filename in ("asadas.geojson", "asadas.geojson.gz", "esph.geojson"):
     if (DATA_DIR / filename).exists():
-        FAILURES.append(f"{filename}: la capa oficial WFS no debe alojarse en GitHub.")
+        FAILURES.append(f"{filename}: la capa WFS no debe alojarse en GitHub.")
 if "data-wfs-status=\"asadas\"" not in index_source or "data-wfs-status=\"esph\"" not in index_source:
     FAILURES.append("map/index.html: falta atribución SNIT de las capas WFS.")
 
