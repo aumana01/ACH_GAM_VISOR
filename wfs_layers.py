@@ -17,7 +17,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent
-AYA_WFS = "https://gis.aya.go.cr/server/services/AyA_ASADAS_SNIT/MapServer/WFSServer"
+AYA_WFS = "https://gis.aya.go.cr/server/services/Web/AyA_SNIT_ASADAS/MapServer/WFSServer"
 ESPH_WFS = (
     "https://dservices5.arcgis.com/0LK9hhmdAWUP4nSa/arcgis/services/"
     "WFS_Negocio_Agua_Potable_ESPH_SNIT_IGN/WFSServer"
@@ -38,7 +38,10 @@ def _local(tag: str) -> str:
 
 def _request(url: str, params: dict[str, str | int]) -> bytes:
     target = url + "?" + urllib.parse.urlencode(params)
-    request = urllib.request.Request(target, headers={"Accept": "application/xml"})
+    request = urllib.request.Request(target, headers={
+        "Accept": "application/xml",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36",
+    })
     try:
         with urllib.request.urlopen(request, timeout=25) as response:
             data = response.read(MAX_RESPONSE_BYTES + 1)

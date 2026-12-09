@@ -96,7 +96,7 @@ recibidos al seleccionar un punto o polígono. Estas entidades no se almacenan e
 La atribución SNIT aparece en el selector de capas y en cada ventana emergente.
 
 - AyA `EntesOperadores`:
-  `https://gis.aya.go.cr/server/services/AyA_ASADAS_SNIT/MapServer/WFSServer?`
+  `https://gis.aya.go.cr/server/services/Web/AyA_SNIT_ASADAS/MapServer/WFSServer?`
 - ESPH `Area_cobertura_servicios`:
   `https://dservices5.arcgis.com/0LK9hhmdAWUP4nSa/arcgis/services/WFS_Negocio_Agua_Potable_ESPH_SNIT_IGN/WFSServer?`
 
@@ -106,10 +106,11 @@ mantener el filtro provincia, cantón y distrito. La capa Thiessen sigue siendo
 una cobertura **estimada** independiente de los entes operadores del WFS.
 
 Si un WFS falla, el visor carga las demás capas y muestra el error en el
-selector correspondiente. El WFS AyA ha respondido HTTP 499 a solicitudes
-anónimas: su administrador debe habilitar acceso público para el despliegue o
-configurar un token válido como secreto `AYA_ASADAS_WFS_TOKEN` en el entorno de
-Streamlit. Nunca se incluye el token en el HTML ni en el repositorio.
+selector correspondiente. La conexión a AyA incluye una identificación de
+navegador en la solicitud HTTP; el servicio respondió con datos sin token en la
+prueba de integración. Si el proveedor llegara a exigir autenticación, puede
+configurarse `AYA_ASADAS_WFS_TOKEN` como secreto del servidor. Nunca se incluye
+el token en el HTML ni en el repositorio.
 
 Los selectores del visor funcionan en cascada: Cantón se habilita al escoger
 Provincia y Distrito se habilita al escoger Cantón. La opción “Todo el país”
