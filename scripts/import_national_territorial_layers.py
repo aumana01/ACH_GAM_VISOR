@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Importa ASADAS y distritos nacionales y precalcula relaciones territoriales.
+"""Importa distritos nacionales y precalcula relaciones territoriales.
 
 La conversión conserva todos los vértices del SHP, redondea coordenadas WGS84 a
 seis decimales y limita los atributos publicados. Las intersecciones de sistemas
@@ -30,7 +30,6 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "map" / "data"
 DEFAULT_SYSTEMS = DATA_DIR / "sistemas.geojson.gz"
 DEFAULT_THIESSEN = DATA_DIR / "cobertura-thiessen-asadas.geojson.gz"
-DEFAULT_ASADAS = DATA_DIR / "asadas.geojson.gz"
 DEFAULT_DISTRICTS = DATA_DIR / "distritos.geojson.gz"
 DEFAULT_METADATA = DATA_DIR / "metadata.json"
 PLACEHOLDER_NAMES = {"", "AAAAA", "N/D", "NO INDICADO"}
@@ -423,7 +422,6 @@ def annotate_polygon_collection(
 
 def update_metadata(
     path: Path,
-    asadas: dict[str, Any],
     districts: dict[str, Any],
     systems: dict[str, Any],
     thiessen: dict[str, Any],
@@ -433,11 +431,11 @@ def update_metadata(
     counts.update(
         {
             "systems": len(systems.get("features", [])),
-            "asadas": len(asadas.get("features", [])),
             "cobertura-thiessen-asadas": len(thiessen.get("features", [])),
             "districts": len(districts.get("features", [])),
         }
     )
+    counts.pop("asadas", None)
     metadata["generatedAt"] = datetime.now(timezone.utc).isoformat()
     metadata["territorialFilters"] = {
         "provinces": len(
@@ -459,7 +457,6 @@ def update_metadata(
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--asadas-shapefile", required=True, type=Path)
     parser.add_argument("--districts-shapefile", required=True, type=Path)
     parser.add_argument("--systems", type=Path, default=DEFAULT_SYSTEMS)
     parser.add_argument("--thiessen", type=Path, default=DEFAULT_THIESSEN)
@@ -468,19 +465,12 @@ def main() -> None:
         type=Path,
         help="Salida opcional; por defecto actualiza el mismo archivo de entrada.",
     )
-    parser.add_argument("--asadas-output", type=Path, default=DEFAULT_ASADAS)
     parser.add_argument("--districts-output", type=Path, default=DEFAULT_DISTRICTS)
     parser.add_argument("--metadata", type=Path, default=DEFAULT_METADATA)
     args = parser.parse_args()
 
     districts = district_collection(args.districts_shapefile.resolve())
     district_geometries, district_tree = district_index(districts)
-    asadas, assignment_methods = asada_collection(
-        args.asadas_shapefile.resolve(),
-        districts,
-        district_geometries,
-        district_tree,
-    )
     systems = annotate_polygon_collection(
         read_collection(args.systems.resolve()),
         districts,
@@ -495,24 +485,16 @@ def main() -> None:
     )
 
     write_collection(args.districts_output.resolve(), districts)
-    write_collection(args.asadas_output.resolve(), asadas)
     write_collection(args.systems.resolve(), systems)
     thiessen_output = (args.thiessen_output or args.thiessen).resolve()
     write_collection(thiessen_output, thiessen)
-    update_metadata(
-        args.metadata.resolve(), asadas, districts, systems, thiessen
-    )
+    update_metadata(args.metadata.resolve(), districts, systems, thiessen)
 
     print(
         json.dumps(
             {
                 "status": "ok",
-                "asadaPoints": len(asadas["features"]),
-                "asadaOperators": len(
-                    {f["properties"]["nombre"] for f in asadas["features"]}
-                ),
                 "districts": len(districts["features"]),
-                "asadaTerritoryAssignment": dict(assignment_methods),
                 "systemsWithTerritory": sum(
                     bool(f["properties"]["territorios"])
                     for f in systems["features"]

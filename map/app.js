@@ -67,8 +67,6 @@
     metadata: "data/metadata.json",
     systems: "data/sistemas.geojson.gz",
     municipal: "data/municipalidades.geojson",
-    esph: "data/esph.geojson",
-    asadas: "data/asadas.geojson.gz",
     thiessen: "data/cobertura-thiessen-asadas.geojson.gz",
     criteria: "data/criterios-especiales.geojson",
     ona: "data/onas.geojson",
@@ -77,6 +75,7 @@
   };
 
   const DEFAULT_BOUNDS = L.latLngBounds([8.4, -85.9], [11.3, -82.7]);
+  const liveWfs = window.ACH_GAM_WFS || {};
   const layerStore = {};
   const layerFactories = {};
   const territoryLookup = new Map();
@@ -429,9 +428,9 @@
     `;
   }
 
-  function simplePopup(title, subtitle, rows = []) {
+  function simplePopup(title, subtitle, rows = [], popupClass = "") {
     return `
-      <article class="popup-card">
+      <article class="popup-card ${popupClass}">
         <header class="popup-head">
           <small>${escapeHtml(subtitle)}</small>
           <strong>${escapeHtml(title)}</strong>
@@ -448,9 +447,37 @@
     `;
   }
 
+  function wfsName(properties, candidates, fallback) {
+    const entries = Object.entries(properties);
+    for (const candidate of candidates) {
+      const match = entries.find(([key, value]) => normalized(key) === normalized(candidate) && String(value ?? "").trim());
+      if (match) return match[1];
+    }
+    return properties._wfs_id || fallback;
+  }
+
+  function wfsPopup(properties, name, candidates, fallback) {
+    const rows = Object.entries(properties).filter(([key]) => !key.startsWith("_"));
+    return simplePopup(wfsName(properties, candidates, fallback), `${name} · Fuente: SNIT`, rows, "wfs-popup");
+  }
+
+  function updateWfsStatus() {
+    for (const key of ["asadas", "esph"]) {
+      const status = document.querySelector(`[data-wfs-status="${key}"]`);
+      if (!status) continue;
+      if (liveWfs[key]?.error) {
+        status.textContent = "Fuente: SNIT · servicio no disponible";
+        status.title = liveWfs[key].error;
+      } else {
+        status.textContent = `Fuente: SNIT · WFS (${liveWfs[key]?.data?.features?.length || 0} entidades)`;
+      }
+    }
+  }
+
   function territoryKeys(properties) {
     if (Array.isArray(properties?.territorios)) return properties.territorios;
-    return properties?.territorio ? [properties.territorio] : [];
+    const key = properties?.territorio || properties?._territorio;
+    return key ? [key] : [];
   }
 
   function territoryFilterActive() {
@@ -525,8 +552,7 @@
     if (systemBounds?.isValid()) bounds.extend(systemBounds);
     asadasData.features.forEach((feature) => {
       if (!matchesSelectedTerritory(feature.properties)) return;
-      const [longitude, latitude] = feature.geometry.coordinates;
-      bounds.extend([latitude, longitude]);
+      extendBoundsFromCoordinates(bounds, feature.geometry.coordinates);
     });
     return bounds;
   }
@@ -618,12 +644,12 @@
     return features;
   }
 
-  function polygonLayer(data, style, popupBuilder, pane) {
+  function polygonLayer(data, style, popupBuilder, pane, popupWidth = 300) {
     return L.geoJSON(data, {
       pane,
       style: { ...style, pane },
       onEachFeature: (item, layer) => {
-        layer.bindPopup(popupBuilder(item.properties), { maxWidth: 300 });
+        layer.bindPopup(popupBuilder(item.properties), { maxWidth: popupWidth });
         layer.on({
           mouseover: () => layer.setStyle({ weight: Math.max((style.weight || 1) + 1.5, 2.5) }),
           mouseout: () => layer.setStyle({ ...style, pane }),
@@ -643,8 +669,9 @@
     layerStore.esph = polygonLayer(
       data.esph,
       { color: "#7639a9", weight: 1.8, fillColor: "#9b68c2", fillOpacity: 0.18 },
-      (p) => simplePopup(p.sistema, "Otro operador", [["Operador", p.operador]]),
+      (p) => wfsPopup(p, "Cobertura ESPH", ["ACUEDUCTO", "NOMBRE"], "ESPH"),
       "operators",
+      390,
     );
 
     layerFactories.asadas = () => L.geoJSON(filteredCollection(asadasData), {
@@ -658,15 +685,15 @@
         fillOpacity: 0.92,
       }),
       onEachFeature: (item, layer) => {
-        const [longitude, latitude] = item.geometry.coordinates;
-        layer.bindPopup(simplePopup(item.properties.nombre, "Fuente de aprovechamiento de ASADA", [
-          ["Código del operador", item.properties.codigo || "No disponible"],
-          ["Ubicación (WGS84)", `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`],
-        ]), {
+        layer.bindPopup(wfsPopup(item.properties, "Ente operador ASADA", [
+          "NOMBRE", "NOMBRE_ASADA", "NOMBRE_ENTE", "ENTE_OPERADOR", "ENTIDAD", "RAZON_SOCIAL",
+        ], "Ente operador ASADA"), {
           closeButton: true,
-          maxWidth: 320,
+          maxWidth: 390,
         });
-        layer.bindTooltip(escapeHtml(item.properties.nombre), {
+        layer.bindTooltip(escapeHtml(wfsName(item.properties, [
+          "NOMBRE", "NOMBRE_ASADA", "NOMBRE_ENTE", "ENTE_OPERADOR", "ENTIDAD", "RAZON_SOCIAL",
+        ], "Ente operador ASADA")), {
           sticky: true,
           direction: "top",
           opacity: 0.92,
@@ -934,7 +961,7 @@
       const hasResults = systemCount + counts.asadas + counts.thiessen > 0;
       showMessage(
         hasResults
-          ? `${systemCount} sistema${systemCount === 1 ? "" : "s"}, ${counts.asadas} fuente${counts.asadas === 1 ? "" : "s"} de aprovechamiento ASADA y ${counts.thiessen} cobertura${counts.thiessen === 1 ? "" : "s"} ASADA en el filtro.`
+          ? `${systemCount} sistema${systemCount === 1 ? "" : "s"}, ${counts.asadas} ente${counts.asadas === 1 ? "" : "s"} operador${counts.asadas === 1 ? "" : "es"} ASADA y ${counts.thiessen} cobertura${counts.thiessen === 1 ? "" : "s"} ASADA en el filtro.`
           : "No hay sistemas ni ASADAS que coincidan con los filtros.",
         !hasResults,
       );
@@ -1274,7 +1301,7 @@
     } catch (error) {
       console.error(error);
       showMessage(
-        "No se pudo generar la captura con este mapa base. Pruebe con el mapa Claro u OpenStreetMap.",
+        "No se pudo generar la captura con este mapa base. Pruebe con OpenStreetMap.",
         true,
         7000,
       );
@@ -1301,6 +1328,11 @@
     document.querySelectorAll("input[data-layer]").forEach((input) => {
       input.addEventListener("change", () => {
         const layerName = input.dataset.layer;
+        if (input.checked && liveWfs[layerName]?.error) {
+          input.checked = false;
+          showMessage(`${layerName === "asadas" ? "ASADAS" : "ESPH"}: ${liveWfs[layerName].error}`, true, 9000);
+          return;
+        }
         let layer = layerStore[layerName];
         if (!layer && input.checked && layerFactories[layerName]) {
           showMessage("Preparando la cobertura detallada…");
@@ -1473,12 +1505,10 @@
 
   async function initialize() {
     try {
-      const [metadata, systems, municipal, esph, asadas, thiessen, criteria, ona, protectedAreas, districts] = await Promise.all([
+      const [metadata, systems, municipal, thiessen, criteria, ona, protectedAreas, districts] = await Promise.all([
         loadJson("metadata", DATA_FILES.metadata),
         loadJson("systems", DATA_FILES.systems),
         loadJson("municipal", DATA_FILES.municipal),
-        loadJson("esph", DATA_FILES.esph),
-        loadJson("asadas", DATA_FILES.asadas),
         loadJson("thiessen", DATA_FILES.thiessen),
         loadJson("criteria", DATA_FILES.criteria),
         loadJson("ona", DATA_FILES.ona),
@@ -1487,7 +1517,8 @@
       ]);
 
       systemsData = systems;
-      asadasData = asadas;
+      asadasData = liveWfs.asadas?.data || { type: "FeatureCollection", features: [] };
+      const esph = liveWfs.esph?.data || { type: "FeatureCollection", features: [] };
       thiessenData = thiessen;
       districtsData = districts;
       indexDistricts();
@@ -1495,7 +1526,7 @@
       buildOptionalLayers({
         municipal,
         esph,
-        asadas,
+        asadas: asadasData,
         thiessen,
         criteria,
         ona,
@@ -1505,6 +1536,7 @@
       populateSearch();
       populateFilters();
       bindInterface();
+      updateWfsStatus();
 
       const metadataLabels = {
         systemCount: metadata.systems,

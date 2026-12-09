@@ -11,6 +11,7 @@ from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 from streamlit_autorefresh import st_autorefresh
+from wfs_layers import load_layers
 
 
 ROOT = Path(__file__).resolve().parent
@@ -21,8 +22,6 @@ DATA_FILES = {
     "metadata": "metadata.json",
     "systems": "sistemas.geojson.gz",
     "municipal": "municipalidades.geojson",
-    "esph": "esph.geojson",
-    "asadas": "asadas.geojson.gz",
     "thiessen": "cobertura-thiessen-asadas.geojson.gz",
     "criteria": "criterios-especiales.geojson",
     "ona": "onas.geojson",
@@ -237,8 +236,13 @@ def _safe_script(source: str) -> str:
     return source.replace("</script", "<\\/script")
 
 
+@st.cache_data(ttl=15 * 60, show_spinner=False)
+def load_wfs_payload() -> dict:
+    return load_layers()
+
+
 @st.cache_data(show_spinner=False)
-def build_map_html(signature: tuple[tuple[str, int, int], ...]) -> str:
+def build_map_html(signature: tuple[tuple[str, int, int], ...], live_wfs: dict) -> str:
     """Empaqueta el visor y los GeoJSON en un único documento autocontenido."""
 
     # La firma es parte de la llave del caché aunque el contenido no se use aquí.
@@ -288,11 +292,13 @@ def build_map_html(signature: tuple[tuple[str, int, int], ...]) -> str:
         ensure_ascii=True,
         separators=(",", ":"),
     )
+    wfs_script = json.dumps(live_wfs, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     first_script = '<script src="vendor/leaflet/leaflet.js"></script>'
     html = html.replace(
         first_script,
         f"<script>window.ACH_GAM_DATA={data_script};</script>\n"
         f"<script>window.ACH_GAM_DATA_GZIP={gzip_script};</script>\n"
+        f"<script>window.ACH_GAM_WFS={wfs_script};</script>\n"
         f"<script>{_safe_script(SCRIPT_FILES[0].read_text(encoding='utf-8'))}</script>\n"
         f"<script>{_safe_script(MAP_INTERACTION_FIX)}</script>",
     )
@@ -392,7 +398,7 @@ st.markdown(
 
 try:
     components.html(
-        build_map_html(_asset_signature()),
+        build_map_html(_asset_signature(), load_wfs_payload()),
         # Altura de respaldo; el CSS exterior la ajusta al alto real de la
         # ventana para impedir que la página completa tenga desplazamiento.
         height=1000,

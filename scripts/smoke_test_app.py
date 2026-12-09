@@ -42,12 +42,20 @@ streamlit.components = components_package
 autorefresh = types.ModuleType("streamlit_autorefresh")
 autorefresh.st_autorefresh = lambda **_kwargs: 0
 
+wfs_layers = types.ModuleType("wfs_layers")
+wfs_layers.load_layers = lambda: {
+    key: {"data": {"type": "FeatureCollection", "features": []},
+          "error": "Sin conexión en la prueba", "updatedAt": None}
+    for key in ("asadas", "esph")
+}
+
 sys.modules.update(
     {
         "streamlit": streamlit,
         "streamlit.components": components_package,
         "streamlit.components.v1": components_v1,
         "streamlit_autorefresh": autorefresh,
+        "wfs_layers": wfs_layers,
     }
 )
 
@@ -78,7 +86,8 @@ required_tokens = (
     "drawText: true",
     "ACH GAM VISOR",
     "sistemas.geojson.gz",
-    "asadas.geojson.gz",
+    "window.ACH_GAM_WFS=",
+    "Fuente: SNIT",
     "distritos.geojson.gz",
     "decompressGzipJson",
     "regionFilter",

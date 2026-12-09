@@ -15,8 +15,8 @@ Streamlit e incorpora una interfaz cartográfica Leaflet autocontenida.
 - filtrado geoespacial de sistemas AyA, puntos ASADA y coberturas Thiessen;
 - popup público limitado a categoría hídrica, nombre, dotación estimada,
   consumo estimado por conexión y factor de ocupación;
-- capa nacional de 5.400 fuentes de aprovechamiento ASADA con nombre y código
-  del operador, más las coordenadas del punto;
+- puntos de entes operadores ASADA consultados en el WFS AyA/SNIT;
+- cobertura ESPH consultada en el WFS ESPH/SNIT;
 - capas de municipalidades, ESPH, ASADAS, áreas protegidas y distritos;
 - criterios especiales con el tipo de restricción o facilidad y el código de
   abastecimiento asociado;
@@ -58,8 +58,6 @@ atributos públicos permitidos.
 |---|---|
 | `sistemas.geojson.gz` | `codigo`, `region`, `nombre`, `ich`, `dotacion_lpd`, `consumo_conexion_m3_mes`, `factor_ocupacion`, `territorios` |
 | `municipalidades.geojson` | `operador`, `sistema` |
-| `esph.geojson` | `operador`, `sistema` |
-| `asadas.geojson.gz` | `codigo`, `nombre`, `territorio` |
 | `cobertura-thiessen-asadas.geojson.gz` | `codigo`, `referencia`, `provincia`, `canton`, `distrito`, `alcance`, `metodo`, `territorios` |
 | `criterios-especiales.geojson` | `codigo_sistema`, `nombre_sistema`, `codigo_abastecimiento`, `zona`, `zona_operativa`, `tipo`, `detalle` |
 | `areas-protegidas.geojson` | `codigo`, `nombre`, `categoria` |
@@ -90,20 +88,29 @@ El proceso exige correspondencia completa y única entre ambos archivos. No
 publica producción, ANC, demanda, balance, servicios atendidos ni los demás
 campos de cálculo del Excel.
 
-### Actualizar ASADAS y distritos nacionales
+### Entes operadores ASADA y cobertura ESPH (SNIT)
 
-La capa de puntos ASADA y la división distrital se importan directamente desde
-SHP WGS84. El proceso conserva los vértices distritales, publica solo los
-atributos permitidos y calcula mediante intersección espacial la pertenencia de
-los sistemas y las coberturas Thiessen a cada territorio.
+El visor consulta los servicios WFS publicados en SNIT desde Streamlit cada 15
+minutos, convierte GML a GeoJSON WGS84 en memoria y muestra todos los atributos
+recibidos al seleccionar un punto o polígono. Estas entidades no se almacenan en GitHub.
+La atribución SNIT aparece en el selector de capas y en cada ventana emergente.
 
-```bash
-pip install -r requirements-update.txt
-python scripts/import_national_territorial_layers.py \
-  --asadas-shapefile "/ruta/ASADAS_AYA.shp" \
-  --districts-shapefile "/ruta/Distritos_CR.shp"
-python scripts/check_public_data.py
-```
+- AyA `EntesOperadores`:
+  `https://gis.aya.go.cr/server/services/Web/AyA_SNIT_ASADAS/MapServer/WFSServer?`
+- ESPH `Area_cobertura_servicios`:
+  `https://dservices5.arcgis.com/0LK9hhmdAWUP4nSa/arcgis/services/WFS_Negocio_Agua_Potable_ESPH_SNIT_IGN/WFSServer?`
+
+La conexión se realiza en el servidor porque el WFS de ESPH no anuncia CORS.
+Los puntos ASADA se relacionan espacialmente con los distritos nacionales para
+mantener el filtro provincia, cantón y distrito. La capa Thiessen sigue siendo
+una cobertura **estimada** independiente de los entes operadores del WFS.
+
+Si un WFS falla, el visor carga las demás capas y muestra el error en el
+selector correspondiente. La conexión a AyA incluye una identificación de
+navegador en la solicitud HTTP; el servicio respondió con datos sin token en la
+prueba de integración. Si el proveedor llegara a exigir autenticación, puede
+configurarse `AYA_ASADAS_WFS_TOKEN` como secreto del servidor. Nunca se incluye
+el token en el HTML ni en el repositorio.
 
 Los selectores del visor funcionan en cascada: Cantón se habilita al escoger
 Provincia y Distrito se habilita al escoger Cantón. La opción “Todo el país”
@@ -164,26 +171,19 @@ python scripts/update_hydric_layers.py \
 python scripts/check_public_data.py
 ```
 
-La fuente pública de puntos ASADA identifica al operador, pero no proporciona
-un nombre o identificador propio para cada fuente. El popup indica el código
-del operador y las coordenadas WGS84 para distinguir los puntos.
-
-Para regenerar las capas complementarias desde las fuentes originales:
-
-1. Cree una carpeta local `source_private/` (está excluida de Git).
-2. Copie allí los archivos con los nombres indicados en
-   `scripts/update_public_data.py`.
-3. Instale las dependencias de actualización y ejecute el proceso.
+El antiguo `scripts/update_public_data.py` genera copias locales de ASADAS y
+ESPH y ya no debe ejecutarse para publicar el visor. Para regenerar distritos y
+relaciones territoriales sin copiar esas dos capas, use
+el importador actualizado:
 
 ```bash
 pip install -r requirements-update.txt
-python scripts/update_public_data.py
+python scripts/import_national_territorial_layers.py \
+  --districts-shapefile /ruta/Distritos.shp
 python scripts/check_public_data.py
 ```
 
-Los procesos eliminan correos, teléfonos, balances, identificadores internos,
-fechas de edición y cualquier otro atributo que no esté en la tabla anterior.
-Nunca publique la carpeta `source_private/`.
+Mantenga los archivos de origen en `source_private/` (excluida de Git).
 
 La cobertura Thiessen es una aproximación espacial de consulta. No representa
 un límite oficial de prestación ni sustituye la verificación técnica de campo.
@@ -203,9 +203,10 @@ configurada en `app.py`.
 
 ## Privacidad y alcance
 
-El repositorio solo contiene datos derivados para publicación. Los popups
-exponen atributos mínimos. El mapa es informativo y no sustituye un criterio
-técnico formal ni una disponibilidad de servicio.
+El repositorio solo contiene datos derivados para publicación. Los popups WFS
+muestran los atributos publicados por los proveedores de esas capas. El mapa es
+informativo y no sustituye un criterio técnico formal ni una disponibilidad de
+servicio.
 
 Las licencias de Leaflet y sus complementos se conservan en
 `map/vendor/THIRD_PARTY_NOTICES.md` y `map/vendor/licenses/`.
