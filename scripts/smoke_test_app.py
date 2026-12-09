@@ -7,6 +7,7 @@ import runpy
 import sys
 import types
 from pathlib import Path
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,24 +43,19 @@ streamlit.components = components_package
 autorefresh = types.ModuleType("streamlit_autorefresh")
 autorefresh.st_autorefresh = lambda **_kwargs: 0
 
-wfs_layers = types.ModuleType("wfs_layers")
-wfs_layers.load_layers = lambda: {
-    key: {"data": {"type": "FeatureCollection", "features": []},
-          "error": "Sin conexión en la prueba", "updatedAt": None}
-    for key in ("asadas", "esph")
-}
-
 sys.modules.update(
     {
         "streamlit": streamlit,
         "streamlit.components": components_package,
         "streamlit.components.v1": components_v1,
         "streamlit_autorefresh": autorefresh,
-        "wfs_layers": wfs_layers,
     }
 )
 
-runpy.run_path(str(DEPLOYMENT_ENTRYPOINT), run_name="__main__")
+# Se ejecuta el wrapper real en modo sin red. Si no incluye la raíz del proyecto
+# en sys.path, la importación real de wfs_layers fallará como en Streamlit Cloud.
+with patch("urllib.request.urlopen", side_effect=OSError("Sin conexión en la prueba")):
+    runpy.run_path(str(DEPLOYMENT_ENTRYPOINT), run_name="__main__")
 
 if rendered.get("error"):
     raise RuntimeError(rendered["error"])
