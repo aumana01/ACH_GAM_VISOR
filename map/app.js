@@ -156,6 +156,12 @@
   map.createPane("drawings").style.zIndex = 650;
   map.createPane("coordinatePins").style.zIndex = 695;
 
+  // Un canvas Leaflet cubre todo el mapa e intercepta los clics de los
+  // polígonos inferiores aun después de apagar la capa de puntos. SVG limita
+  // la interacción a las geometrías realmente visibles.
+  const operatorPointsRenderer = L.svg({ pane: "operatorPoints" });
+  const criteriaRenderer = L.svg({ pane: "criteria" });
+
   const baseMaps = {
     "Calles · OpenStreetMap": L.tileLayer(
       "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -678,6 +684,7 @@
       pane: "operatorPoints",
       pointToLayer: (_item, latlng) => L.circleMarker(latlng, {
         pane: "operatorPoints",
+        renderer: operatorPointsRenderer,
         radius: 4.5,
         color: "#ffffff",
         weight: 1.4,
@@ -721,6 +728,7 @@
 
     layerStore.criteria = L.geoJSON(data.criteria, {
       pane: "criteria",
+      renderer: criteriaRenderer,
       style: (feature) => {
         return {
           ...criteriaStyle(criteriaVisualKind([feature.properties])),
