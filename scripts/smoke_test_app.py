@@ -85,6 +85,7 @@ required_tokens = (
     "window.ACH_GAM_WFS=",
     "Fuente: SNIT",
     "distritos.geojson.gz",
+    "cantones.geojson.gz",
     "decompressGzipJson",
     "regionFilter",
     "systemFilter",

@@ -62,6 +62,7 @@ atributos públicos permitidos.
 | `criterios-especiales.geojson` | `codigo_sistema`, `nombre_sistema`, `codigo_abastecimiento`, `zona`, `zona_operativa`, `tipo`, `detalle` |
 | `areas-protegidas.geojson` | `codigo`, `nombre`, `categoria` |
 | `distritos.geojson.gz` | `clave`, `codigo`, `provincia`, `canton`, `distrito` |
+| `cantones.geojson.gz` | `provincia`, `canton` (contornos derivados de los distritos) |
 
 Después de sustituir archivos, ejecute:
 
@@ -114,7 +115,9 @@ el token en el HTML ni en el repositorio.
 
 Los selectores del visor funcionan en cascada: Cantón se habilita al escoger
 Provincia y Distrito se habilita al escoger Cantón. La opción “Todo el país”
-restablece la cobertura nacional.
+restablece la cobertura nacional. Al filtrar, el mapa muestra automáticamente
+los límites administrativos seleccionados y sus nombres; la capa manual ofrece
+contornos cantonales y distritales en todo el país.
 
 ### Actualización directa desde SHP
 
