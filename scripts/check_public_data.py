@@ -26,8 +26,6 @@ SCHEMAS = {
         "territorios",
     },
     "municipalidades.geojson": {"operador", "sistema"},
-    "esph.geojson": {"operador", "sistema"},
-    "asadas.geojson.gz": {"codigo", "nombre", "territorio"},
     "cobertura-thiessen-asadas.geojson.gz": {
         "codigo",
         "referencia",
@@ -205,14 +203,6 @@ for feature in systems:
             f"{properties.get('codigo') or 'Sin código'}: contiene claves territoriales inválidas."
         )
 
-asada_features = collections.get("asadas.geojson.gz", {}).get("features", [])
-for feature in asada_features:
-    properties = feature.get("properties") or {}
-    if not str(properties.get("nombre") or "").strip():
-        FAILURES.append("asadas.geojson.gz: hay un punto sin nombre de ASADA.")
-    if properties.get("territorio") not in district_keys:
-        FAILURES.append("asadas.geojson.gz: hay un punto sin relación territorial válida.")
-
 metadata = load_json(DATA_DIR / "metadata.json")
 regions = {item.get("region") for item in unique_systems.values()}
 category_counts = {
@@ -228,7 +218,6 @@ if (
 
 expected_feature_counts = {
     "systems": len(systems),
-    "asadas": len(asada_features),
     "cobertura-thiessen-asadas": len(
         collections.get("cobertura-thiessen-asadas.geojson.gz", {}).get(
             "features", []
@@ -251,7 +240,8 @@ required_app_tokens = (
     "logo-aya-65.jpg",
     "Estado Hídrico de los Sistemas AyA · GAM y Periféricos",
     '"systems": "sistemas.geojson.gz"',
-    '"asadas": "asadas.geojson.gz"',
+    "from wfs_layers import load_layers",
+    "window.ACH_GAM_WFS",
     '"districts": "distritos.geojson.gz"',
     "window.ACH_GAM_DATA_GZIP",
     'height: 100dvh',
@@ -310,6 +300,12 @@ required_map_tokens = (
 for token in required_map_tokens:
     if token not in map_source:
         FAILURES.append(f"map/app.js: falta la herramienta requerida: {token}")
+
+for filename in ("asadas.geojson", "asadas.geojson.gz", "esph.geojson"):
+    if (DATA_DIR / filename).exists():
+        FAILURES.append(f"{filename}: la capa oficial WFS no debe alojarse en GitHub.")
+if "data-wfs-status=\"asadas\"" not in index_source or "data-wfs-status=\"esph\"" not in index_source:
+    FAILURES.append("map/index.html: falta atribución SNIT de las capas WFS.")
 
 if 'baseMaps["Calles · OpenStreetMap"].addTo(map)' not in map_source:
     FAILURES.append("map/app.js: Calles de OpenStreetMap debe ser el mapa base inicial.")
@@ -378,7 +374,7 @@ print(
             "systems": len(unique_systems),
             "regions": len(regions),
             "categories": category_counts,
-            "asadaPoints": len(asada_features),
+            "asadaSource": "WFS AyA/SNIT",
             "districts": len(district_features),
             "publicLayers": len(SCHEMAS),
         },
